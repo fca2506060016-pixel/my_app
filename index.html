@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>X 配信・グッズ・イベントカレンダー</title>
+<style>
+:root { --bg:#0f172a; --card:#1e293b; --text:#f8fafc; --muted:#94a3b8; --border:#334155; --stream:#38bdf8; --goods:#fb923c; --event:#c084fc; --other:#94a3b8; }
+* { box-sizing:border-box; margin:0; padding:0; }
+body { font-family:'Segoe UI','Meiryo',sans-serif; background:var(--bg); color:var(--text); padding:24px; line-height:1.6; }
+.container { max-width:1180px; margin:0 auto; }
+header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:16px; margin-bottom:24px; padding-bottom:16px; border-bottom:1px solid var(--border); }
+h1 { font-size:1.5rem; background:linear-gradient(90deg,#38bdf8,#c084fc); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+.controls { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.tab-group,.view-toggle { display:flex; background:var(--card); padding:4px; border-radius:10px; border:1px solid var(--border); }
+.tab-btn { background:transparent; border:none; color:var(--muted); padding:8px 14px; border-radius:7px; cursor:pointer; font-weight:bold; font-size:0.88rem; transition:0.2s; }
+.tab-btn.active { background:#3b82f6; color:#fff; }
+.cal-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; background:var(--card); padding:12px 18px; border-radius:12px; border:1px solid var(--border); }
+.cal-nav { background:#334155; color:#fff; border:none; padding:6px 14px; border-radius:8px; cursor:pointer; font-weight:bold; }
+.cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:8px; }
+.cal-dow { text-align:center; font-weight:bold; color:var(--muted); padding:6px 0; font-size:0.85rem; }
+.cal-cell { background:var(--card); border:1px solid var(--border); border-radius:10px; min-height:115px; padding:8px; display:flex; flex-direction:column; gap:5px; }
+.cal-cell.other-month { opacity:0.35; }
+.cal-cell.today { border:2px solid #38bdf8; }
+.cal-day-num { font-size:0.85rem; font-weight:bold; color:var(--muted); }
+.badge { font-size:0.75rem; padding:3px 6px; border-radius:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; font-weight:600; }
+.b-stream { background:rgba(56,189,248,0.18); color:#7dd3fc; border-left:3px solid var(--stream); }
+.b-goods { background:rgba(251,146,60,0.18); color:#fdba74; border-left:3px solid var(--goods); }
+.b-event { background:rgba(192,132,252,0.18); color:#d8b4fe; border-left:3px solid var(--event); }
+.b-other { background:rgba(148,163,184,0.15); color:#cbd5e1; border-left:3px solid var(--other); }
+.card-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:16px; }
+.card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; display:flex; flex-direction:column; justify-content:space-between; gap:12px; }
+.card-top { display:flex; justify-content:space-between; align-items:center; font-size:0.85rem; }
+.card-date { font-weight:bold; color:#e2e8f0; }
+.card-body { font-size:0.93rem; color:#f1f5f9; word-break:break-word; }
+.card-foot { display:flex; justify-content:space-between; align-items:center; padding-top:10px; border-top:1px solid var(--border); font-size:0.8rem; color:var(--muted); }
+.gcal-btn { text-decoration:none; background:#334155; color:#fff; padding:5px 10px; border-radius:6px; font-size:0.78rem; font-weight:bold; }
+.hidden { display:none !important; }
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+<div><h1>📅 配信・グッズ・イベントスケジュール</h1><p style="color:var(--muted);font-size:0.85rem;">Java + GitHub Actions 自動更新ダッシュボード</p></div>
+<div class="controls">
+<div class="tab-group" id="catTabs">
+<button class="tab-btn active" data-cat="ALL">すべて</button>
+<button class="tab-btn" data-cat="配信・動画">🎥 配信のみ</button>
+<button class="tab-btn" data-cat="グッズ・発売">🛍️ グッズ・発売</button>
+<button class="tab-btn" data-cat="イベント・告知">🎪 イベント</button>
+</div>
+<div class="view-toggle" id="viewTabs">
+<button class="tab-btn active" data-view="calendar">📅 カレンダー</button>
+<button class="tab-btn" data-view="list">📋 カード一覧</button>
+</div>
+</div>
+</header>
+<div id="calendarSection">
+<div class="cal-header"><button class="cal-nav" id="prevMonth">◀ 前月</button><h2 id="monthLabel" style="font-size:1.15rem;"></h2><button class="cal-nav" id="nextMonth">翌月 ▶</button></div>
+<div class="cal-grid" id="calGrid"></div>
+</div>
+<div id="listSection" class="card-list hidden"></div>
+</div>
+<script>
+const EVENTS = [];
+let currentCat = 'ALL', currentView = 'calendar', viewDate = new Date();
+if (EVENTS.length > 0) { const last = EVENTS[EVENTS.length - 1].fullDate.split('/'); viewDate = new Date(parseInt(last[0]), parseInt(last[1]) - 1, 1); }
+function catClass(c){ return c==='配信・動画'?'b-stream':c==='グッズ・発売'?'b-goods':c==='イベント・告知'?'b-event':'b-other'; }
+function makeGCalUrl(ev){ const d = ev.fullDate.replace(/\//g,''); return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent('['+ev.category+'] '+ev.content.slice(0,40))}&dates=${d}/${d}&details=${encodeURIComponent(ev.account+'\n'+ev.content)}`; }
+function getFiltered(){ return currentCat === 'ALL' ? EVENTS : EVENTS.filter(e => e.category === currentCat); }
+function renderCalendar(){ const y = viewDate.getFullYear(), m = viewDate.getMonth(); document.getElementById('monthLabel').textContent = `${y}年 ${m+1}月`; const grid = document.getElementById('calGrid'); grid.innerHTML = ''; ['日','月','火','水','木','金','土'].forEach(d => { const el = document.createElement('div'); el.className='cal-dow'; el.textContent=d; grid.appendChild(el); }); const firstDay = new Date(y, m, 1).getDay(), daysInMonth = new Date(y, m+1, 0).getDate(), todayStr = new Date().toISOString().slice(0,10).replace(/-/g,'/'), filtered = getFiltered(); for(let i=0; i<firstDay; i++){ const empty = document.createElement('div'); empty.className='cal-cell other-month'; grid.appendChild(empty); } for(let d=1; d<=daysInMonth; d++){ const dateStr = `${y}/${String(m+1).padStart(2,'0')}/${String(d).padStart(2,'0')}`; const cell = document.createElement('div'); cell.className = 'cal-cell' + (dateStr===todayStr ? ' today' : ''); cell.innerHTML = `<div class="cal-day-num">${d}</div>`; filtered.filter(e => e.fullDate === dateStr).forEach(ev => { const b = document.createElement('div'); b.className = 'badge ' + catClass(ev.category); b.textContent = (ev.time !== '時間未定' ? ev.time + ' ' : '') + ev.content; b.onclick = () => alert(`【${ev.category}】${ev.displayDate} ${ev.time}\n\n${ev.content}`); cell.appendChild(b); }); grid.appendChild(cell); } }
+function renderList(){ const list = document.getElementById('listSection'); list.innerHTML = ''; const filtered = [...getFiltered()].reverse(); if(filtered.length === 0){ list.innerHTML = '<p style="color:var(--muted);">該当する予定がありません。</p>'; return; } filtered.forEach(ev => { const card = document.createElement('div'); card.className = 'card'; card.innerHTML = `<div class="card-top"><span class="card-date">${ev.displayDate} ${ev.time}</span><span class="badge ${catClass(ev.category)}">${ev.category}</span></div><div class="card-body">${ev.content}</div><div class="card-foot"><span>${ev.account}</span><a class="gcal-btn" href="${makeGCalUrl(ev)}" target="_blank">＋Googleカレンダー</a></div>`; list.appendChild(card); }); }
+function render(){ renderCalendar(); renderList(); document.getElementById('calendarSection').classList.toggle('hidden', currentView!=='calendar'); document.getElementById('listSection').classList.toggle('hidden', currentView!=='list'); }
+document.querySelectorAll('#catTabs .tab-btn').forEach(btn => btn.onclick = () => { document.querySelectorAll('#catTabs .tab-btn').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); currentCat = btn.dataset.cat; render(); });
+document.querySelectorAll('#viewTabs .tab-btn').forEach(btn => btn.onclick = () => { document.querySelectorAll('#viewTabs .tab-btn').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); currentView = btn.dataset.view; render(); });
+document.getElementById('prevMonth').onclick = () => { viewDate.setMonth(viewDate.getMonth()-1); renderCalendar(); };
+document.getElementById('nextMonth').onclick = () => { viewDate.setMonth(viewDate.getMonth()+1); renderCalendar(); };
+render();
+</script>
+</body>
+</html>
